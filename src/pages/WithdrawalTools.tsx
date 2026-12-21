@@ -9,6 +9,7 @@ import { bundles, knownDeployments, request } from "../api.js";
 import { t } from "../copy.js";
 import { Busy, ErrorNotice, PageHeading } from "../components/Shared.js";
 import { WithdrawalReadiness } from "../components/WithdrawalReadiness.js";
+import { validateAmount } from "../validation.js";
 import {
   readWatchAccess,
   removeWatchAccess,
@@ -30,8 +31,15 @@ export function WithdrawalTools({
   const [address, setAddress] = useState(connectedOwner ?? ""),
     [owner, setOwner] = useState(""),
     [epoch, setEpoch] = useState(bundles[0]!.epoch),
-    [error, setError] = useState<unknown>();
+    [error, setError] = useState<unknown>(),
+    [targetText, setTargetText] = useState("");
   const bundle = bundles.find((b) => b.epoch === epoch)!;
+  const settlement = bundle.tokens.find(
+    (token) => token.address === bundle.profile.settlement,
+  )!;
+  const target = targetText.trim()
+    ? validateAmount(targetText, settlement.decimals)
+    : {};
   return (
     <main id="main" className="wrap standard-page tools-page">
       <PageHeading
@@ -79,6 +87,26 @@ export function WithdrawalTools({
           </select>
         </label>
         <p className="fine-print">{t("readiness.privacy")}</p>
+        <label>
+          {t("target.field")}
+          <input
+            value={targetText}
+            onChange={(e) => setTargetText(e.target.value)}
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={!!target.issue || undefined}
+            aria-describedby={target.issue ? "target-error" : "target-hint"}
+          />
+        </label>
+        <p id="target-hint" className="fine-print">
+          {t("target.field_hint")}
+        </p>
+        {target.issue && (
+          <p id="target-error" className="field-error" role="alert">
+            {t(target.issue)}
+          </p>
+        )}
         <button className="button" type="submit">
           {t("readiness.check")}
         </button>
@@ -89,6 +117,7 @@ export function WithdrawalTools({
           key={owner + epoch}
           owner={owner}
           bundle={bundle}
+          targetRaw={target.raw}
           autoCheck
         />
       )}

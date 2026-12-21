@@ -30,22 +30,19 @@ import { ReviewPanel } from "./components/Review.js";
 import { isCurrentMigrationReview } from "./migration-review.js";
 import { Home } from "./pages/Home.js";
 import { type WalletIdentity } from "./pages/Workspace.js";
-function RouteLoadFailure() {
-  return (
-    <main id="main" className="wrap standard-page">
-      <h1>{t("common.unavailable")}</h1>
-      <ErrorNotice error={new MierkhatError("RouteLoad", "service.unavailable", true)} />
-      <a className="button" href={location.href}>{t("common.refresh")}</a>
-    </main>
-  );
-}
-function loadPage<P extends object>(load: () => Promise<ComponentType<P>>) {
+import {
+  ChunkLoadContext,
+  UnavailableChunk,
+  UnknownRoute,
+} from "./route-recovery.js";
+export function loadPage<P extends object>(load: () => Promise<ComponentType<P>>) {
   return lazy<ComponentType<P>>(async () => {
     try { return { default: await load() }; }
-    catch { return { default: RouteLoadFailure }; }
+    catch { return { default: UnavailableChunk as ComponentType<P> }; }
   });
 }
 const PositionsWorkspace = loadPage(() => import("./pages/PositionsWorkspace.js").then(m => m.PositionsWorkspace));
+
 const WithdrawalTools = loadPage(() => import("./pages/WithdrawalTools.js").then(m => m.WithdrawalTools));
 const Alerts = loadPage(() => import("./pages/WithdrawalTools.js").then(m => m.Alerts));
 const Migration = loadPage(() => import("./pages/Migration.js").then(m => m.Migration));
@@ -55,6 +52,7 @@ const Contracts = loadPage(() => import("./pages/Information.js").then(m => m.Co
 const Help = loadPage(() => import("./pages/Information.js").then(m => m.Help));
 export { ReviewPanel } from "./components/Review.js";
 export { ThemeMenu } from "./components/Shared.js";
+
 const bundle = bundles.find((b) => b.environment === "testnet");
 export function App() {
   const [network, setNetwork] = useState<NetworkState>(),
@@ -63,7 +61,10 @@ export function App() {
     [walletError, setWalletError] = useState<unknown>(),
     [walletPicker, setWalletPicker] = useState(false),
     [connecting, setConnecting] = useState(false),
-    [wrongNetwork, setWrongNetwork] = useState(false);
+    [wrongNetwork, setWrongNetwork] = useState(false),
+    [chunkFailed, setChunkFailed] = useState(false);
+  const reportChunkFailure = useCallback(() => setChunkFailed(true), []);
+
   const walletOpener = useRef<HTMLElement | null>(null);
   const networkGeneration = useRef(0),
     networkRequest = useRef<Promise<void> | undefined>(undefined);
@@ -238,33 +239,38 @@ export function App() {
     } catch {}
   }
   useEffect(() => {
-    document.title = t(
-      path === "/withdrawals"
-        ? "title.withdrawals"
-        : path === "/migrate"
-          ? "title.migrate"
-          : path === "/alerts"
-            ? "title.alerts"
-            : path === "/app"
-              ? "title.workspace"
-              : path.startsWith("/review/")
-                ? "title.review"
-                : path.startsWith("/receipt/")
-                  ? "title.receipt"
-                  : path === "/activity"
-                    ? "title.activity"
-                    : path === "/help"
-                      ? "title.help"
-                      : path === "/contracts"
-                        ? "title.contracts"
-                        : path === "/"
-                          ? "title.home"
-                          : "title.not_found",
-    );
+    setChunkFailed(false);
+  }, [path]);
+  useEffect(() => {
+    document.title = chunkFailed
+      ? t("title.chunk_failed")
+      : t(
+          path === "/withdrawals"
+            ? "title.withdrawals"
+            : path === "/migrate"
+              ? "title.migrate"
+              : path === "/alerts"
+                ? "title.alerts"
+                : path === "/app"
+                  ? "title.workspace"
+                  : path.startsWith("/review/")
+                    ? "title.review"
+                    : path.startsWith("/receipt/")
+                      ? "title.receipt"
+                      : path === "/activity"
+                        ? "title.activity"
+                        : path === "/help"
+                          ? "title.help"
+                          : path === "/contracts"
+                            ? "title.contracts"
+                            : path === "/"
+                              ? "title.home"
+                              : "title.not_found",
+        );
     document
       .querySelector('meta[property="og:title"]')
       ?.setAttribute("content", document.title);
-  }, [path]);
+  }, [path, chunkFailed]);
   let content;
   if (!bundle)
     content = (
@@ -329,15 +335,7 @@ export function App() {
         connect={connect}
       />
     );
-  else
-    content = (
-      <main id="main" className="wrap standard-page">
-        <h1>{t("app.not_found")}</h1>
-        <a className="button" href="/app">
-          {t("home.open")}
-        </a>
-      </main>
-    );
+  else content = <UnknownRoute />;
   return (
     <>
       <Header currentPath={path} />
@@ -356,7 +354,9 @@ export function App() {
         />
       )}
       <Suspense fallback={<main id="main" className="wrap standard-page"><Busy /></main>}>
-        {content}
+        <ChunkLoadContext.Provider value={reportChunkFailure}>
+          {content}
+        </ChunkLoadContext.Provider>
       </Suspense>
       <Footer />
     </>
