@@ -8,16 +8,19 @@ import { api } from "../api.js";
 import { t } from "../copy.js";
 import { Busy, ErrorNotice } from "./Shared.js";
 import { WatchButton } from "./Watches.js";
+import { TargetComparison } from "./TargetComparison.js";
 export function WithdrawalReadiness({
   owner,
   bundle,
   onUse,
   autoCheck = false,
+  targetRaw,
 }: {
   owner: string;
   bundle: DeploymentBundle;
   onUse?: (shares: string) => void;
   autoCheck?: boolean;
+  targetRaw?: string;
 }) {
   const [result, setResult] = useState<Result>(),
     [busy, setBusy] = useState(false),
@@ -139,6 +142,12 @@ export function WithdrawalReadiness({
           )}
           {result.status === "blocked" && <p>{t("readiness.no_candidate")}</p>}
           {result.status === "unknown" && <p>{t("readiness.unavailable")}</p>}
+          <TargetComparison
+            result={result}
+            targetRaw={targetRaw}
+            token={token}
+            shareDecimals={bundle.shareDecimals}
+          />
           <p className="fine-print">{t("readiness.note")}</p>
         </div>
       )}
