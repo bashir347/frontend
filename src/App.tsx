@@ -1,6 +1,16 @@
 import { WalletDialog } from "./components/WalletDialog.js";
 import { SubmissionRecovery } from "./components/SubmissionRecovery.js";
-import { lazy, Suspense, useCallback, useEffect, useState, useRef, type ComponentType } from "react";
+import {
+  Component,
+  Suspense,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import {
   ExitController,
   MierkhatError,
@@ -28,29 +38,71 @@ import { MigrationReviewPanel } from "./components/MigrationReview.js";
 import { ReviewPanel } from "./components/Review.js";
 import { Home } from "./pages/Home.js";
 import { type WalletIdentity } from "./pages/Workspace.js";
-function RouteLoadFailure() {
+function PageChunkFailure({ onRetry }: { onRetry: () => void }) {
   return (
     <main id="main" className="wrap standard-page">
-      <h1>{t("common.unavailable")}</h1>
-      <ErrorNotice error={new MierkhatError("RouteLoad", "service.unavailable", true)} />
-      <a className="button" href={location.href}>{t("common.refresh")}</a>
+      <h1>{t("route.chunk_unavailable")}</h1>
+      <p>{t("route.chunk_unavailable_note")}</p>
+      <div className="tool-actions">
+        <button className="button" onClick={onRetry}>
+          {t("route.chunk_retry")}
+        </button>
+        <a className="button secondary" href={location.href}>
+          {t("common.refresh")}
+        </a>
+      </div>
     </main>
   );
 }
-function loadPage<P extends object>(load: () => Promise<ComponentType<P>>) {
-  return lazy<ComponentType<P>>(async () => {
-    try { return { default: await load() }; }
-    catch { return { default: RouteLoadFailure }; }
-  });
+class PageChunkErrorBoundary extends Component<
+  { children: ReactNode; resetKey: string; onRetry: () => void },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError)
+      this.setState({ hasError: false });
+  }
+  render() {
+    if (this.state.hasError)
+      return <PageChunkFailure onRetry={this.props.onRetry} />;
+    return this.props.children;
+  }
 }
-const PositionsWorkspace = loadPage(() => import("./pages/PositionsWorkspace.js").then(m => m.PositionsWorkspace));
-const WithdrawalTools = loadPage(() => import("./pages/WithdrawalTools.js").then(m => m.WithdrawalTools));
-const Alerts = loadPage(() => import("./pages/WithdrawalTools.js").then(m => m.Alerts));
-const Migration = loadPage(() => import("./pages/Migration.js").then(m => m.Migration));
-const Activity = loadPage(() => import("./pages/Activity.js").then(m => m.Activity));
-const ReceiptPage = loadPage(() => import("./pages/Activity.js").then(m => m.ReceiptPage));
-const Contracts = loadPage(() => import("./pages/Information.js").then(m => m.Contracts));
-const Help = loadPage(() => import("./pages/Information.js").then(m => m.Help));
+/**
+ * Wraps a dynamic page import so it can be retried after a chunk failure.
+ * React.lazy caches a rejected promise forever, so instead we drive the
+ * import with `use` and key the promise by retryKey: each retry creates a
+ * fresh import promise while a successful import is reused. The surrounding
+ * boundary swaps in the failure UI, so a stale page from a previous route
+ * is never shown as loaded.
+ */
+function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>) {
+  const cache = new Map<number, Promise<ComponentType<P>>>();
+  return function LazyPage({
+    retryKey,
+    ...props
+  }: { retryKey: number } & P) {
+    let promise = cache.get(retryKey);
+    if (!promise) {
+      promise = load();
+      cache.set(retryKey, promise);
+    }
+    const Page = use(promise);
+    return <Page {...(props as P)} />;
+  };
+}
+const PositionsWorkspace = lazyPage(() => import("./pages/PositionsWorkspace.js").then(m => m.PositionsWorkspace));
+const WithdrawalTools = lazyPage(() => import("./pages/WithdrawalTools.js").then(m => m.WithdrawalTools));
+const Alerts = lazyPage(() => import("./pages/WithdrawalTools.js").then(m => m.Alerts));
+const Migration = lazyPage(() => import("./pages/Migration.js").then(m => m.Migration));
+const Activity = lazyPage(() => import("./pages/Activity.js").then(m => m.Activity));
+const ReceiptPage = lazyPage(() => import("./pages/Activity.js").then(m => m.ReceiptPage));
+const Contracts = lazyPage(() => import("./pages/Information.js").then(m => m.Contracts));
+const Help = lazyPage(() => import("./pages/Information.js").then(m => m.Help));
 export { ReviewPanel } from "./components/Review.js";
 export { ThemeMenu } from "./components/Shared.js";
 const bundle = bundles.find((b) => b.environment === "testnet");
@@ -60,7 +112,8 @@ export function App() {
     [identity, setIdentity] = useState<WalletIdentity>(),
     [walletError, setWalletError] = useState<unknown>(),
     [walletPicker, setWalletPicker] = useState(false),
-    [connecting, setConnecting] = useState(false);
+    [connecting, setConnecting] = useState(false),
+    [chunkRetry, setChunkRetry] = useState(0);
   const walletOpener = useRef<HTMLElement | null>(null);
   const networkGeneration = useRef(0),
     networkRequest = useRef<Promise<void> | undefined>(undefined);
@@ -249,10 +302,17 @@ export function App() {
       </main>
     );
   else if (path === "/withdrawals")
-    content = <WithdrawalTools connectedOwner={identity?.address} />;
+    content = (
+      <WithdrawalTools
+        retryKey={chunkRetry}
+        connectedOwner={identity?.address}
+      />
+    );
   else if (path === "/migrate")
-    content = <Migration identity={identity} connect={connect} />;
-  else if (path === "/alerts") content = <Alerts />;
+    content = (
+      <Migration retryKey={chunkRetry} identity={identity} connect={connect} />
+    );
+  else if (path === "/alerts") content = <Alerts retryKey={chunkRetry} />;
   else if (path === "/")
     content = (
       <Home
@@ -266,6 +326,7 @@ export function App() {
     content = (
       <PositionsWorkspace
         key={(identity?.address ?? "") + (identity?.networkPassphrase ?? "")}
+        retryKey={chunkRetry}
         bundle={bundle}
         identity={
           identity?.networkPassphrase === bundle.networkPassphrase
@@ -276,10 +337,14 @@ export function App() {
         disconnect={disconnect}
       />
     );
-  else if (path === "/activity") content = <Activity />;
+  else if (path === "/activity") content = <Activity retryKey={chunkRetry} />;
   else if (path.startsWith("/receipt/"))
     content = (
-      <ReceiptPage bundle={bundle} hash={path.slice("/receipt/".length)} />
+      <ReceiptPage
+        retryKey={chunkRetry}
+        bundle={bundle}
+        hash={path.slice("/receipt/".length)}
+      />
     );
   else if (path === "/contracts") {
     const epoch = new URLSearchParams(location.search).get("epoch");
@@ -289,13 +354,13 @@ export function App() {
         )
       : bundle;
     content = selected ? (
-      <Contracts bundle={selected} />
+      <Contracts retryKey={chunkRetry} bundle={selected} />
     ) : (
       <main id="main" className="wrap standard-page">
         <h1>{t("route.unsupported")}</h1>
       </main>
     );
-  } else if (path === "/help") content = <Help />;
+  } else if (path === "/help") content = <Help retryKey={chunkRetry} />;
   else if (path.startsWith("/review/"))
     content = (
       <SharedReview
@@ -325,9 +390,20 @@ export function App() {
           onClose={closeWalletPicker}
         />
       )}
-      <Suspense fallback={<main id="main" className="wrap standard-page"><Busy /></main>}>
-        {content}
-      </Suspense>
+      <PageChunkErrorBoundary
+        resetKey={path + ":" + chunkRetry}
+        onRetry={() => setChunkRetry((n) => n + 1)}
+      >
+        <Suspense
+          fallback={
+            <main id="main" className="wrap standard-page">
+              <Busy />
+            </main>
+          }
+        >
+          {content}
+        </Suspense>
+      </PageChunkErrorBoundary>
       <Footer />
     </>
   );

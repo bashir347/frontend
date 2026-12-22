@@ -79,7 +79,7 @@ export function WithdrawalReadiness({
               {formatAmount(result.holdingsRaw, bundle.shareDecimals)}
             </p>
           )}
-          {result.testedSharesRaw && (
+          {result.testedSharesRaw ? (
             <>
               <dl className="tool-facts">
                 <div>
@@ -100,6 +100,7 @@ export function WithdrawalReadiness({
                   <dd>{formatAmount(result.feeMaximumStroops!, 7)} XLM</dd>
                 </div>
               </dl>
+              <p className="fine-print">{t("readiness.feasible_note")}</p>
               {onUse ? (
                 <button
                   className="text-button"
@@ -123,18 +124,38 @@ export function WithdrawalReadiness({
                 kind="exit"
               />
             </>
-          )}
-          {result.status === "setup" && (
-            <p>
-              {t(
-                result.reason === "AccountUnfunded"
-                  ? "readiness.unfunded"
-                  : "readiness.trust",
+          ) : (
+            <div className="readiness-infeasible">
+              {result.status === "setup" && (
+                <p>
+                  {t(
+                    result.reason === "AccountUnfunded"
+                      ? "readiness.unfunded"
+                      : "readiness.trust",
+                  )}
+                </p>
               )}
-            </p>
+              {result.status === "empty" && <p>{t("readiness.empty_note")}</p>}
+              {result.status === "blocked" && (
+                <p>
+                  {t("readiness.no_candidate")}{" "}
+                  {t("readiness.blocked_change")}
+                </p>
+              )}
+              {result.status === "unknown" && (
+                <p>{t("readiness.unavailable")}</p>
+              )}
+              {(result.status === "blocked" ||
+                result.status === "empty") && (
+                <a
+                  className="text-link"
+                  href={"/app?epoch=" + encodeURIComponent(bundle.epoch)}
+                >
+                  {t("readiness.adjust")}
+                </a>
+              )}
+            </div>
           )}
-          {result.status === "blocked" && <p>{t("readiness.no_candidate")}</p>}
-          {result.status === "unknown" && <p>{t("readiness.unavailable")}</p>}
           <p className="fine-print">{t("readiness.note")}</p>
         </div>
       )}
