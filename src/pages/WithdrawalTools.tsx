@@ -5,8 +5,9 @@ import {
   formatAmount,
   type DeploymentBundle,
 } from "@mierkhat/sdk";
-import { bundles, knownDeployments, request } from "../api.js";
+import { api, bundles, knownDeployments, request } from "../api.js";
 import { t } from "../copy.js";
+import { validateAmount } from "../validation.js";
 import { Busy, ErrorNotice, PageHeading } from "../components/Shared.js";
 import { WithdrawalReadiness } from "../components/WithdrawalReadiness.js";
 import {
@@ -24,8 +25,43 @@ export function WithdrawalTools({
   const [address, setAddress] = useState(connectedOwner ?? ""),
     [owner, setOwner] = useState(""),
     [epoch, setEpoch] = useState(bundles[0]!.epoch),
-    [error, setError] = useState<unknown>();
+    [error, setError] = useState<unknown>(),
+    [target, setTarget] = useState(""),
+    [plan, setPlan] = useState<
+      | { kind: "invalid"; error: unknown }
+      | { kind: "feasible"; sharesRaw: string }
+      | { kind: "infeasible"; error: unknown }
+    >(),
+    [planBusy, setPlanBusy] = useState(false);
+  const planGeneration = useRef(0);
   const bundle = bundles.find((b) => b.epoch === epoch)!;
+  async function findTarget() {
+    if (!owner) return;
+    const token = bundle.tokens.find(
+      (t) => t.address === bundle.profile.settlement,
+    )!;
+    const parsed = validateAmount(target, token.decimals);
+    if (!parsed.raw) {
+      setPlan({
+        kind: "invalid",
+        error: new MierkhatError("Target", parsed.issue!),
+      });
+      return;
+    }
+    const g = ++planGeneration.current;
+    setPlanBusy(true);
+    setPlan(undefined);
+    try {
+      const result = await api.plan(owner, bundle.epoch, parsed.raw, 50);
+      if (g === planGeneration.current)
+        setPlan({ kind: "feasible", sharesRaw: result.quote.sharesRaw });
+    } catch (e) {
+      if (g === planGeneration.current)
+        setPlan({ kind: "infeasible", error: e });
+    } finally {
+      if (g === planGeneration.current) setPlanBusy(false);
+    }
+  }
   return (
     <main id="main" className="wrap standard-page tools-page">
       <PageHeading
@@ -39,6 +75,7 @@ export function WithdrawalTools({
           const parsed = accountSchema.safeParse(address.trim());
           if (parsed.success) {
             setError(undefined);
+            setPlan(undefined);
             setOwner(parsed.data);
           } else setError(new MierkhatError("Address", "input.address"));
         }}
@@ -51,6 +88,7 @@ export function WithdrawalTools({
               setAddress(e.target.value);
               setOwner("");
               setError(undefined);
+              setPlan(undefined);
             }}
             aria-invalid={!!error || undefined}
             aria-describedby={error ? "address-error" : undefined}
@@ -60,7 +98,13 @@ export function WithdrawalTools({
         </label>
         <label>
           {t("readiness.route")}
-          <select value={epoch} onChange={(e) => setEpoch(e.target.value)}>
+          <select
+            value={epoch}
+            onChange={(e) => {
+              setEpoch(e.target.value);
+              setPlan(undefined);
+            }}
+          >
             {bundles.map((b) => (
               <option key={b.epoch} value={b.epoch}>
                 {b.vaultName} ·{" "}
@@ -85,6 +129,56 @@ export function WithdrawalTools({
           bundle={bundle}
           autoCheck
         />
+      )}
+      {owner && (
+        <section className="tool-panel target-compare">
+          <h2>{t("plan.heading")}</h2>
+          <p>{t("plan.intro")}</p>
+          <label>
+            {t("plan.target")}
+            <input
+              value={target}
+              inputMode="decimal"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => {
+                setTarget(e.target.value);
+                setPlan(undefined);
+              }}
+            />
+          </label>
+          <button
+            className="button secondary small"
+            type="button"
+            disabled={planBusy || !target.trim()}
+            onClick={() => void findTarget()}
+          >
+            {t("plan.action")}
+          </button>
+          {planBusy && <Busy label={t("plan.action")} />}
+          {plan?.kind === "invalid" && (
+            <div className="target-invalid" aria-live="polite">
+              <ErrorNotice error={plan.error} />
+            </div>
+          )}
+          {plan?.kind === "feasible" && (
+            <div className="target-feasible" aria-live="polite">
+              <h3>{t("plan.feasible")}</h3>
+              <p>
+                {t("plan.result", {
+                  amount: formatAmount(plan.sharesRaw, bundle.shareDecimals),
+                })}
+              </p>
+              <p className="fine-print">{t("plan.note")}</p>
+            </div>
+          )}
+          {plan?.kind === "infeasible" && (
+            <div className="target-infeasible" aria-live="polite">
+              <h3>{t("plan.infeasible")}</h3>
+              <ErrorNotice error={plan.error} />
+            </div>
+          )}
+        </section>
       )}
     </main>
   );

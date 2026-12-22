@@ -31,9 +31,10 @@ import { type WalletIdentity } from "./pages/Workspace.js";
 function RouteLoadFailure() {
   return (
     <main id="main" className="wrap standard-page">
-      <h1>{t("common.unavailable")}</h1>
+      <h1>{t("route.load_heading")}</h1>
+      <p>{t("route.load_body")}</p>
       <ErrorNotice error={new MierkhatError("RouteLoad", "service.unavailable", true)} />
-      <a className="button" href={location.href}>{t("common.refresh")}</a>
+      <a className="button" href={location.href}>{t("route.load_retry")}</a>
     </main>
   );
 }
@@ -308,7 +309,8 @@ export function App() {
   else
     content = (
       <main id="main" className="wrap standard-page">
-        <h1>{t("app.not_found")}</h1>
+        <h1>{t("route.unknown_heading")}</h1>
+        <p>{t("route.unknown_body")}</p>
         <a className="button" href="/app">
           {t("home.open")}
         </a>

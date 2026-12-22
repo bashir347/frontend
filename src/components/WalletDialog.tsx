@@ -136,6 +136,11 @@ export function WalletDialog({
         ) : null}
       </div>
       <p className="wallet-dialog-note">{t("wallet.supported")}</p>
+      <div className="wallet-dialog-actions">
+        <button className="text-button wallet-cancel" onClick={onClose}>
+          {t("common.cancel")}
+        </button>
+      </div>
     </dialog>
   );
 }

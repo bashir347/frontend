@@ -561,5 +561,13 @@
   "watch.updating": "Updating this alert",
   "watch.notification_failed": "Browser notifications could not be enabled. Your alerts remain available on this page.",
   "embed.retry": "Retry this signed transaction",
-  "embed.freshness": "Review freshness is checked again before the wallet opens. Refresh to check the amounts and fee again."
+  "embed.freshness": "Review freshness is checked again before the wallet opens. Refresh to check the amounts and fee again.",
+  "route.load_heading": "This page did not load",
+  "route.load_body": "The page file was not available, so nothing from a review or transaction was loaded here. Try again or open the workspace.",
+  "route.load_retry": "Load this page again",
+  "route.unknown_heading": "There is no page at this address",
+  "route.unknown_body": "This address does not match a Mierkhat page, so there is nothing to load. Open the workspace to continue.",
+  "plan.heading": "Compare a target amount",
+  "plan.feasible": "This position can reach that amount",
+  "plan.infeasible": "This position cannot reach that amount"
 }
