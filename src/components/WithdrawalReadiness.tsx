@@ -79,9 +79,36 @@ export function WithdrawalReadiness({
               {formatAmount(result.holdingsRaw, bundle.shareDecimals)}
             </p>
           )}
+          {result.status === "partial" &&
+            result.holdingsRaw !== undefined &&
+            result.testedSharesRaw && (
+              <p className="readiness-compare" aria-live="polite">
+                {t("readiness.partial_compare", {
+                  holdings: formatAmount(result.holdingsRaw, bundle.shareDecimals),
+                  tested: formatAmount(result.testedSharesRaw, bundle.shareDecimals),
+                })}
+              </p>
+            )}
+          {result.status === "blocked" && (
+            <p className="readiness-compare" aria-live="polite">
+              {t("readiness.blocked_compare")}
+            </p>
+          )}
+          {result.status === "unknown" && (
+            <p className="readiness-compare" aria-live="polite">
+              {t("readiness.unknown_not_zero")}
+            </p>
+          )}
           {result.testedSharesRaw && (
             <>
               <dl className="tool-facts">
+                <div>
+                  <dt>{t("readiness.feasible")}</dt>
+                  <dd>
+                    {formatAmount(result.testedSharesRaw, bundle.shareDecimals)}{" "}
+                    {t("app.shares_unit")}
+                  </dd>
+                </div>
                 <div>
                   <dt>{t("readiness.tested")}</dt>
                   <dd>
